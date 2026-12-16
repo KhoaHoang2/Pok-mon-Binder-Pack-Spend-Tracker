@@ -225,31 +225,47 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   .vendor-control-wrap {
     display: flex;
     flex-wrap: nowrap;
+    align-items: flex-end;
+    gap: 10px;
+  }
+
+  .custom-pct-wrap {
+    display: inline-flex;
+    flex-direction: column;
     align-items: center;
-    gap: 8px;
+    gap: 3px;
+  }
+
+  .custom-pct-label {
+    font-size: 0.63rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-light);
+    line-height: 1;
   }
 
   .custom-pct-box {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 2px;
     background: #0d1422;
     border: 1px solid var(--border-strong);
-    border-radius: 10px;
-    padding: 5px 10px;
-    font-size: 0.82rem;
+    border-radius: 9px;
+    padding: 4px 7px;
+    font-size: 0.76rem;
     font-weight: 600;
     color: var(--text-muted);
     white-space: nowrap;
   }
 
   .custom-pct-box input {
-    width: 48px;
-    padding: 3px 2px;
+    width: 38px;
+    padding: 2px 1px;
     border: none;
     background: transparent;
     color: #ffffff;
-    font-size: 0.86rem;
+    font-size: 0.8rem;
     font-weight: 700;
     text-align: right;
     box-shadow: none;
@@ -1190,11 +1206,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             <button type="button" class="pill-btn active" data-val="80">80%</button>
             <button type="button" class="pill-btn" data-val="85">85%</button>
           </div>
-          <label class="custom-pct-box" title="Enter any custom cashout percentage (1-100%)">
-            <span>Custom:</span>
-            <input type="number" id="vendor-custom" min="1" max="100" step="0.5" value="80" aria-label="Custom vendor cashout percentage" />
-            <span>%</span>
-          </label>
+          <div class="custom-pct-wrap" title="Enter any custom cashout percentage (1-100%)">
+            <span class="custom-pct-label">Custom</span>
+            <label class="custom-pct-box">
+              <input type="number" id="vendor-custom" min="1" max="100" step="0.5" value="80" aria-label="Custom vendor cashout percentage" />
+              <span>%</span>
+            </label>
+          </div>
         </div>
       </div>
     </div>
