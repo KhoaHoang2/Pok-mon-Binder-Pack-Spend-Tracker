@@ -42,7 +42,7 @@ A 100% real-data US Pokemon TCG collection valuation, lifetime profit-and-loss t
    python scripts/2_build_dashboard.py
    ```
    - Generates `output/collection_dashboard.html` and opens it in your default web browser.
-   - Your binder, packs & boxes bought log, and sold history stay saved locally in your browser (`localStorage`), with JSON full backup import/export and CSV binder export built in.
+   - Your binder, packs & boxes bought log, and sold history stay saved locally in your browser (`localStorage`), with full-portfolio **Save & Export CSV**, **Import CSV**, **Undo**, and **Reset** built into the toolbar.
 
 ## Key Features & 2026 US Exit Rules
 

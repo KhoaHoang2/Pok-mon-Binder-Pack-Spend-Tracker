@@ -567,7 +567,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     transition: all 0.14s ease;
   }
 
-  .btn-secondary:hover { background: var(--surface-alt); color: #ffffff; border-color: var(--border-strong); }
+  .btn-secondary:hover:not(:disabled) { background: var(--surface-alt); color: #ffffff; border-color: var(--border-strong); }
+
+  .btn-secondary:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
 
   .btn-danger {
     border: 1px solid var(--red-border);
@@ -1076,11 +1081,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         <button type="button" class="btn-toggle" id="toggle-add-pack">+ Packs &amp; Boxes Bought</button>
       </div>
       <div class="toolbar-actions">
-        <button type="button" class="btn-secondary" id="btn-export-json">Export Backup (JSON)</button>
-        <button type="button" class="btn-secondary" id="btn-import-json">Import Backup (JSON)</button>
-        <input type="file" id="import-json-file" accept=".json" style="display:none" />
-        <button type="button" class="btn-secondary" id="btn-export-csv">Export Binder (CSV)</button>
-        <button type="button" class="btn-danger" id="btn-reset-sample">Reset to Sample</button>
+        <button type="button" class="btn-secondary" id="btn-save-csv">Save &amp; Export CSV</button>
+        <button type="button" class="btn-secondary" id="btn-import-csv">Import CSV</button>
+        <input type="file" id="import-csv-file" accept=".csv,text/csv" style="display:none" />
+        <button type="button" class="btn-secondary" id="btn-undo" disabled>Undo</button>
+        <button type="button" class="btn-danger" id="btn-reset-all">Reset</button>
       </div>
     </div>
 
@@ -1274,9 +1279,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 const CATALOG = __DATA_JSON__;
 const CATALOG_MAP = new Map(CATALOG.map((c) => [c.card_id, c]));
 
-const STORAGE_V2_KEY = "pokemon_us_planner_v2";
+const STORAGE_KEY = "pokemon_us_planner_v3";
+const LEGACY_V2_KEY = "pokemon_us_planner_v2";
 const LEGACY_V1_KEY = "pokemon_us_binder_v1";
-const SAMPLE_BANNER_KEY = "pokemon_us_sample_dismissed_v2";
+const SAMPLE_BANNER_KEY = "pokemon_us_sample_dismissed_v3";
 
 const COND_MULT = {
   "Near Mint": 1.0,
@@ -1298,6 +1304,7 @@ const state = {
   binder: [],
   packLogs: [],
   soldLogs: [],
+  undoStack: [],
   isSample: false,
   bannerDismissed: false,
   sellingEntryId: null
@@ -1494,86 +1501,72 @@ function evaluateEntry(entry) {
 }
 
 function buildSampleData() {
-  const used = new Set();
-  const pickCard = (predicate) => {
-    for (const c of CATALOG) {
-      if (!used.has(c.card_id) && predicate(c)) {
-        used.add(c.card_id);
-        return c;
-      }
-    }
-    return null;
+  const findCelebrationCard = (exactName) => {
+    const target = exactName.toLowerCase();
+    const matches = CATALOG
+      .filter((c) => c.set_name === "30th Celebration" && String(c.card_name || "").trim().toLowerCase() === target)
+      .sort((a, b) => (b.tcg_market_usd ?? -1) - (a.tcg_market_usd ?? -1));
+    return matches[0] || null;
   };
 
-  const squeezeHit = pickCard((c) => c.demand_level === "High Demand" && c.market_status === "Supply Squeeze" && c.tcg_market_usd >= 25 && c.tcg_market_usd <= 180);
-  const pullMid = pickCard((c) => c.tcg_market_usd >= 35 && c.tcg_market_usd <= 95);
-  const pullSmall = pickCard((c) => c.tcg_market_usd >= 14 && c.tcg_market_usd <= 35);
-  const boughtBig = pickCard((c) => c.demand_level === "High Demand" && c.market_status !== "Supply Squeeze" && c.tcg_market_usd >= 75 && c.tcg_market_usd <= 180);
-  const boughtMid = pickCard((c) => c.market_status !== "Supply Squeeze" && c.tcg_market_usd >= 28 && c.tcg_market_usd <= 65);
-  const boughtSmall = pickCard((c) => c.market_status !== "Supply Squeeze" && c.tcg_market_usd >= 12 && c.tcg_market_usd <= 32);
-
   const pack1Id = uid("pack");
-  const pack2Id = uid("pack");
   const d = todayIso();
 
   const packLogs = [
     {
       id: pack1Id,
       date: d,
-      set_name: pullMid ? pullMid.set_name : "Prismatic Evolutions",
-      product_note: "ETB",
+      set_name: "30th Celebration",
+      product_note: "30th Celebration ETB",
       pack_count: 9,
       cost_usd: 55.0
-    },
-    {
-      id: pack2Id,
-      date: d,
-      set_name: pullSmall ? pullSmall.set_name : "Surging Sparks",
-      product_note: "6 Booster Packs",
-      pack_count: 6,
-      cost_usd: 30.0
     }
   ];
 
+  const starterNames = ["Gengar ex", "Mewtwo ex", "Greninja ex", "Meowth"];
   const binder = [];
-  if (pullMid) {
-    binder.push({
-      id: uid("card"), card_id: pullMid.card_id, card_name: pullMid.card_name, set_name: pullMid.set_name,
-      qty: 1, condition: "Near Mint", source: "pulled", paid_usd: 0, pack_session_id: pack1Id, added_date: d
-    });
-  }
-  if (pullSmall) {
-    binder.push({
-      id: uid("card"), card_id: pullSmall.card_id, card_name: pullSmall.card_name, set_name: pullSmall.set_name,
-      qty: 1, condition: "Near Mint", source: "pulled", paid_usd: 0, pack_session_id: pack2Id, added_date: d
-    });
-  }
-  if (boughtBig) {
-    binder.push({
-      id: uid("card"), card_id: boughtBig.card_id, card_name: boughtBig.card_name, set_name: boughtBig.set_name,
-      qty: 1, condition: "Near Mint", source: "bought", paid_usd: round2(boughtBig.tcg_market_usd * 0.65), pack_session_id: null, added_date: d
-    });
-  }
-  if (boughtMid) {
-    binder.push({
-      id: uid("card"), card_id: boughtMid.card_id, card_name: boughtMid.card_name, set_name: boughtMid.set_name,
-      qty: 1, condition: "Near Mint", source: "bought", paid_usd: round2(boughtMid.tcg_market_usd * 0.68), pack_session_id: null, added_date: d
-    });
-  }
-  if (boughtSmall) {
-    binder.push({
-      id: uid("card"), card_id: boughtSmall.card_id, card_name: boughtSmall.card_name, set_name: boughtSmall.set_name,
-      qty: 1, condition: "Lightly Played", source: "bought", paid_usd: round2(boughtSmall.tcg_market_usd * 0.85 * 0.72), pack_session_id: null, added_date: d
-    });
-  }
-  if (squeezeHit) {
-    binder.push({
-      id: uid("card"), card_id: squeezeHit.card_id, card_name: squeezeHit.card_name, set_name: squeezeHit.set_name,
-      qty: 1, condition: "Near Mint", source: "bought", paid_usd: round2(squeezeHit.tcg_market_usd * 0.75), pack_session_id: null, added_date: d
-    });
+  for (const name of starterNames) {
+    const card = findCelebrationCard(name);
+    if (card) {
+      binder.push({
+        id: uid("card"),
+        card_id: card.card_id,
+        card_name: card.card_name,
+        set_name: card.set_name,
+        qty: 1,
+        condition: "Near Mint",
+        source: "pulled",
+        paid_usd: 0,
+        pack_session_id: pack1Id,
+        added_date: d
+      });
+    }
   }
 
   return { binder, packLogs, soldLogs: [], isSample: true };
+}
+
+function pushUndoSnapshot() {
+  state.undoStack.push(JSON.parse(JSON.stringify({
+    binder: state.binder,
+    packLogs: state.packLogs,
+    soldLogs: state.soldLogs,
+    isSample: state.isSample
+  })));
+  if (state.undoStack.length > 30) {
+    state.undoStack.shift();
+  }
+}
+
+function undoLastAction() {
+  if (!state.undoStack.length) return;
+  const prev = state.undoStack.pop();
+  state.binder = Array.isArray(prev.binder) ? prev.binder : [];
+  state.packLogs = Array.isArray(prev.packLogs) ? prev.packLogs : [];
+  state.soldLogs = Array.isArray(prev.soldLogs) ? prev.soldLogs : [];
+  state.isSample = Boolean(prev.isSample);
+  saveState();
+  renderAll();
 }
 
 function saveState() {
@@ -1581,7 +1574,7 @@ function saveState() {
     const c = CATALOG_MAP.get(item.card_id);
     return c ? { ...item, card_name: c.card_name, set_name: c.set_name } : item;
   });
-  localStorage.setItem(STORAGE_V2_KEY, JSON.stringify({
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({
     isSample: state.isSample,
     binder: enrichedBinder,
     packLogs: state.packLogs,
@@ -1606,10 +1599,10 @@ function resolveCatalogItem(item) {
 function loadState() {
   state.bannerDismissed = localStorage.getItem(SAMPLE_BANNER_KEY) === "1";
 
-  const rawV2 = localStorage.getItem(STORAGE_V2_KEY);
-  if (rawV2) {
+  const rawV3 = localStorage.getItem(STORAGE_KEY);
+  if (rawV3) {
     try {
-      const parsed = JSON.parse(rawV2);
+      const parsed = JSON.parse(rawV3);
       if (parsed && Array.isArray(parsed.binder)) {
         state.binder = parsed.binder.map(resolveCatalogItem).filter(Boolean);
         state.packLogs = Array.isArray(parsed.packLogs) ? parsed.packLogs : [];
@@ -1620,12 +1613,28 @@ function loadState() {
     } catch (_) {}
   }
 
-  // Graceful migration from legacy v1 binder if present
+  // Migrate non-sample v2 data automatically if present
+  const rawV2 = localStorage.getItem(LEGACY_V2_KEY);
+  if (rawV2) {
+    try {
+      const parsed = JSON.parse(rawV2);
+      if (parsed && Array.isArray(parsed.binder) && !parsed.isSample) {
+        state.binder = parsed.binder.map(resolveCatalogItem).filter(Boolean);
+        state.packLogs = Array.isArray(parsed.packLogs) ? parsed.packLogs : [];
+        state.soldLogs = Array.isArray(parsed.soldLogs) ? parsed.soldLogs : [];
+        state.isSample = false;
+        saveState();
+        return;
+      }
+    } catch (_) {}
+  }
+
+  // Migrate non-sample legacy v1 data if present
   const rawV1 = localStorage.getItem(LEGACY_V1_KEY);
   if (rawV1) {
     try {
       const parsed = JSON.parse(rawV1);
-      if (parsed && Array.isArray(parsed.items)) {
+      if (parsed && Array.isArray(parsed.items) && !parsed.isSample) {
         state.binder = parsed.items.map(resolveCatalogItem).filter(Boolean).map((it) => ({
           id: uid("card"),
           card_id: it.card_id,
@@ -1641,7 +1650,7 @@ function loadState() {
         }));
         state.packLogs = [];
         state.soldLogs = [];
-        state.isSample = Boolean(parsed.isSample);
+        state.isSample = false;
         saveState();
         return;
       }
@@ -1952,8 +1961,10 @@ function renderOwnedCards(evals) {
 
   container.querySelectorAll("[data-remove]").forEach((btn) => {
     btn.addEventListener("click", () => {
+      pushUndoSnapshot();
       const id = btn.getAttribute("data-remove");
       state.binder = state.binder.filter((b) => b.id !== id);
+      state.isSample = false;
       saveState();
       renderAll();
     });
@@ -1964,7 +1975,9 @@ function renderOwnedCards(evals) {
       const id = inp.getAttribute("data-qty");
       const item = state.binder.find((b) => b.id === id);
       if (item) {
+        pushUndoSnapshot();
         item.qty = Math.max(1, Number(inp.value) || 1);
+        state.isSample = false;
         saveState();
         renderAll();
       }
@@ -1976,7 +1989,9 @@ function renderOwnedCards(evals) {
       const id = sel.getAttribute("data-cond");
       const item = state.binder.find((b) => b.id === id);
       if (item) {
+        pushUndoSnapshot();
         item.condition = sel.value;
+        state.isSample = false;
         saveState();
         renderAll();
       }
@@ -1988,8 +2003,10 @@ function renderOwnedCards(evals) {
       const id = inp.getAttribute("data-custom-mkt");
       const item = state.binder.find((b) => b.id === id);
       if (item) {
+        pushUndoSnapshot();
         const val = inp.value.trim();
         item.custom_market = val !== "" && Number(val) > 0 ? Number(val) : null;
+        state.isSample = false;
         saveState();
         renderAll();
       }
@@ -2033,8 +2050,10 @@ function renderHistoryDrawer() {
     `;
     packSlot.querySelectorAll("[data-del-pack]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        pushUndoSnapshot();
         const id = btn.getAttribute("data-del-pack");
         state.packLogs = state.packLogs.filter((p) => p.id !== id);
+        state.isSample = false;
         saveState();
         renderAll();
       });
@@ -2068,8 +2087,10 @@ function renderHistoryDrawer() {
     `;
     soldSlot.querySelectorAll("[data-del-sold]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        pushUndoSnapshot();
         const id = btn.getAttribute("data-del-sold");
         state.soldLogs = state.soldLogs.filter((s) => s.id !== id);
+        state.isSample = false;
         saveState();
         renderAll();
       });
@@ -2079,6 +2100,7 @@ function renderHistoryDrawer() {
         const id = btn.getAttribute("data-undo-sold");
         const idx = state.soldLogs.findIndex((s) => s.id === id);
         if (idx >= 0) {
+          pushUndoSnapshot();
           const s = state.soldLogs[idx];
           state.soldLogs.splice(idx, 1);
           if (CATALOG_MAP.has(s.card_id)) {
@@ -2095,6 +2117,7 @@ function renderHistoryDrawer() {
               added_date: todayIso()
             });
           }
+          state.isSample = false;
           saveState();
           renderAll();
         }
@@ -2143,6 +2166,11 @@ function renderAll() {
   refreshPackSessionSelect();
   renderOwnedCards(evals);
   renderHistoryDrawer();
+  const undoBtn = document.getElementById("btn-undo");
+  if (undoBtn) {
+    undoBtn.disabled = state.undoStack.length === 0;
+    undoBtn.title = state.undoStack.length ? `Undo last change (${state.undoStack.length} available)` : "Nothing to undo";
+  }
 }
 
 function setupAutocompleteAndFilters() {
@@ -2401,6 +2429,7 @@ function setupControls() {
     const paidUsd = source === "pulled" ? 0 : Math.max(0, Number(paidInput.value) || 0);
     const packSessionId = source === "pulled" ? (document.getElementById("add-pack-session").value || null) : null;
 
+    pushUndoSnapshot();
     state.isSample = false;
     state.binder.unshift({
       id: uid("card"),
@@ -2433,6 +2462,7 @@ function setupControls() {
     const count = Math.max(1, Number(document.getElementById("pack-count").value) || 1);
     const cost = Math.max(0, Number(document.getElementById("pack-cost").value) || 0);
 
+    pushUndoSnapshot();
     state.isSample = false;
     state.packLogs.unshift({
       id: uid("pack"),
@@ -2482,6 +2512,7 @@ function setupControls() {
     const netReceived = Math.max(0, Number(document.getElementById("sold-net").value) || 0);
     const saleDate = document.getElementById("sold-date").value || todayIso();
 
+    pushUndoSnapshot();
     const origPaid = entry.source === "pulled" ? 0 : Math.max(0, Number(entry.paid_usd) || 0);
     const soldPaidBasis = round2(origPaid * (sellQty / origQty));
 
@@ -2512,71 +2543,214 @@ function setupControls() {
     renderAll();
   });
 
-  // Backups & Reset
-  document.getElementById("btn-export-json").addEventListener("click", () => {
-    const payload = JSON.stringify({
-      version: 2,
-      exported_at: new Date().toISOString(),
-      binder: state.binder,
-      packLogs: state.packLogs,
-      soldLogs: state.soldLogs
-    }, null, 2);
-    const blob = new Blob([payload], { type: "application/json;charset=utf-8;" });
+  // Save & Export CSV, Import CSV, Undo, Reset
+  function csvCell(val) {
+    const s = String(val ?? "");
+    return /[",\\r\\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }
+
+  function parseCsvRows(text) {
+    const rows = [];
+    let row = [];
+    let field = "";
+    let inQuotes = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQuotes) {
+        if (ch === '"' && text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else if (ch === '"') {
+          inQuotes = false;
+        } else {
+          field += ch;
+        }
+      } else {
+        if (ch === '"') {
+          inQuotes = true;
+        } else if (ch === ",") {
+          row.push(field);
+          field = "";
+        } else if (ch === "\\r") {
+          // ignore CR before LF
+        } else if (ch === "\\n") {
+          row.push(field);
+          if (row.some((cell) => cell !== "")) rows.push(row);
+          row = [];
+          field = "";
+        } else {
+          field += ch;
+        }
+      }
+    }
+    row.push(field);
+    if (row.some((cell) => cell !== "")) rows.push(row);
+    return rows;
+  }
+
+  document.getElementById("btn-save-csv").addEventListener("click", (e) => {
+    saveState();
+    const cols = [
+      "record_type", "id", "date", "card_id", "card_name", "set_name",
+      "qty", "condition", "source", "paid_usd", "channel",
+      "net_received_usd", "product_note", "pack_count", "pack_session_id", "custom_market"
+    ];
+    const lines = [cols.join(",")];
+
+    for (const item of state.binder) {
+      lines.push([
+        "binder", item.id || uid("card"), item.added_date || todayIso(),
+        item.card_id, item.card_name || "", item.set_name || "",
+        item.qty ?? 1, item.condition || "Near Mint", item.source || "bought",
+        item.source === "pulled" ? 0 : (item.paid_usd ?? 0),
+        "", "", "", "", item.pack_session_id || "", item.custom_market ?? ""
+      ].map(csvCell).join(","));
+    }
+
+    for (const p of state.packLogs) {
+      lines.push([
+        "pack", p.id || uid("pack"), p.date || todayIso(),
+        "", "", p.set_name || "",
+        "", "", "", p.cost_usd ?? 0,
+        "", "", p.product_note || "", p.pack_count ?? 1, "", ""
+      ].map(csvCell).join(","));
+    }
+
+    for (const s of state.soldLogs) {
+      lines.push([
+        "sold", s.id || uid("sold"), s.date || todayIso(),
+        s.card_id || "", s.card_name || "", s.set_name || "",
+        s.qty ?? 1, "", s.source || "bought",
+        s.source === "pulled" ? 0 : (s.original_paid_usd ?? 0),
+        s.channel || "Other", s.net_received_usd ?? 0, "", "", "", ""
+      ].map(csvCell).join(","));
+    }
+
+    const blob = new Blob([lines.join("\\n")], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `pokemon_collection_backup_${todayIso()}.json`;
+    a.download = `pokemon_portfolio_${todayIso()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+
+    const btn = e.currentTarget;
+    const origLabel = btn.textContent;
+    btn.textContent = "Saved CSV!";
+    setTimeout(() => { btn.textContent = origLabel; }, 1400);
   });
 
-  const importJsonInput = document.getElementById("import-json-file");
-  document.getElementById("btn-import-json").addEventListener("click", () => importJsonInput.click());
-  importJsonInput.addEventListener("change", () => {
-    const file = importJsonInput.files[0];
+  const importCsvInput = document.getElementById("import-csv-file");
+  document.getElementById("btn-import-csv").addEventListener("click", () => importCsvInput.click());
+  importCsvInput.addEventListener("change", () => {
+    const file = importCsvInput.files[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = JSON.parse(String(reader.result || "{}"));
-        if (parsed && Array.isArray(parsed.binder)) {
-          state.binder = parsed.binder.map(resolveCatalogItem).filter(Boolean);
-          state.packLogs = Array.isArray(parsed.packLogs) ? parsed.packLogs : [];
-          state.soldLogs = Array.isArray(parsed.soldLogs) ? parsed.soldLogs : [];
-          state.isSample = false;
-          saveState();
-          renderAll();
+        const rows = parseCsvRows(String(reader.result || ""));
+        if (rows.length < 2) {
+          alert("This CSV file has no data rows to import.");
+          importCsvInput.value = "";
+          return;
         }
+        const headers = rows[0].map((h) => h.trim().toLowerCase());
+        const idxOf = (name) => headers.indexOf(name);
+        const typeIdx = idxOf("record_type");
+
+        const importedBinder = [];
+        const importedPacks = [];
+        const importedSold = [];
+
+        for (let r = 1; r < rows.length; r++) {
+          const cols = rows[r];
+          const get = (name) => {
+            const i = idxOf(name);
+            return i >= 0 && i < cols.length ? cols[i].trim() : "";
+          };
+          const rtype = typeIdx >= 0 ? (get("record_type").toLowerCase() || "binder") : "binder";
+
+          if (rtype === "pack") {
+            importedPacks.push({
+              id: get("id") || uid("pack"),
+              date: get("date") || todayIso(),
+              set_name: get("set_name") || "Other / Mixed",
+              product_note: get("product_note") || "Booster Packs",
+              pack_count: Math.max(1, Number(get("pack_count")) || 1),
+              cost_usd: Math.max(0, round2(Number(get("paid_usd")) || 0))
+            });
+          } else if (rtype === "sold") {
+            const rawSrc = get("source");
+            const source = SOURCE_LABELS[rawSrc] ? rawSrc : "bought";
+            importedSold.push({
+              id: get("id") || uid("sold"),
+              date: get("date") || todayIso(),
+              card_id: get("card_id"),
+              card_name: get("card_name") || "Card",
+              set_name: get("set_name"),
+              qty: Math.max(1, Number(get("qty")) || 1),
+              source,
+              original_paid_usd: source === "pulled" ? 0 : Math.max(0, round2(Number(get("paid_usd")) || 0)),
+              channel: get("channel") || "Other",
+              net_received_usd: Math.max(0, round2(Number(get("net_received_usd")) || 0))
+            });
+          } else {
+            const resolved = resolveCatalogItem({
+              card_id: get("card_id"),
+              card_name: get("card_name"),
+              set_name: get("set_name")
+            });
+            if (!resolved) continue;
+            const rawSrc = get("source");
+            const source = SOURCE_LABELS[rawSrc] ? rawSrc : "bought";
+            const cond = get("condition");
+            const cmRaw = get("custom_market");
+            importedBinder.push({
+              id: get("id") || uid("card"),
+              card_id: resolved.card_id,
+              card_name: get("card_name") || CATALOG_MAP.get(resolved.card_id)?.card_name || "",
+              set_name: get("set_name") || CATALOG_MAP.get(resolved.card_id)?.set_name || "",
+              qty: Math.max(1, Number(get("qty")) || 1),
+              condition: COND_MULT[cond] ? cond : "Near Mint",
+              source,
+              paid_usd: source === "pulled" ? 0 : Math.max(0, round2(Number(get("paid_usd")) || 0)),
+              pack_session_id: get("pack_session_id") || null,
+              custom_market: cmRaw !== "" && Number(cmRaw) > 0 ? Number(cmRaw) : null,
+              added_date: get("date") || todayIso()
+            });
+          }
+        }
+
+        if (!importedBinder.length && !importedPacks.length && !importedSold.length) {
+          alert("No matching cards or pack records found in that CSV.");
+          importCsvInput.value = "";
+          return;
+        }
+
+        pushUndoSnapshot();
+        state.binder = importedBinder;
+        state.packLogs = importedPacks;
+        state.soldLogs = importedSold;
+        state.isSample = false;
+        saveState();
+        renderAll();
       } catch (_) {
-        alert("Could not read JSON backup file.");
+        alert("Could not parse that CSV file.");
       }
-      importJsonInput.value = "";
+      importCsvInput.value = "";
     };
     reader.readAsText(file);
   });
 
-  document.getElementById("btn-export-csv").addEventListener("click", () => {
-    const header = "card_id,card_name,set_name,qty,condition,source,paid_usd";
-    const lines = state.binder.map((i) =>
-      `${i.card_id},"${String(i.card_name || "").replace(/"/g, '""')}","${String(i.set_name || "").replace(/"/g, '""')}",${i.qty},"${i.condition}","${i.source || "bought"}",${i.paid_usd ?? 0}`
-    );
-    const blob = new Blob([[header, ...lines].join("\\n")], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "my_pokemon_binder.csv";
-    a.click();
-    URL.revokeObjectURL(url);
-  });
+  document.getElementById("btn-undo").addEventListener("click", undoLastAction);
 
-  document.getElementById("btn-reset-sample").addEventListener("click", () => {
-    const sample = buildSampleData();
-    state.binder = sample.binder;
-    state.packLogs = sample.packLogs;
+  document.getElementById("btn-reset-all").addEventListener("click", () => {
+    pushUndoSnapshot();
+    state.binder = [];
+    state.packLogs = [];
     state.soldLogs = [];
-    state.isSample = true;
-    state.bannerDismissed = false;
-    localStorage.removeItem(SAMPLE_BANNER_KEY);
+    state.isSample = false;
+    state.bannerDismissed = true;
     saveState();
     renderAll();
   });
