@@ -590,6 +590,36 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     cursor: not-allowed;
   }
 
+  #btn-load-sample {
+    border-color: rgba(192, 132, 252, 0.5);
+    background: linear-gradient(135deg, rgba(168, 85, 247, 0.28), rgba(99, 102, 241, 0.24));
+    color: #f3e8ff;
+    font-weight: 700;
+  }
+
+  #btn-load-sample:hover {
+    background: linear-gradient(135deg, #9333ea, #6366f1);
+    border-color: transparent;
+    color: #ffffff;
+    box-shadow: 0 3px 12px rgba(168, 85, 247, 0.35);
+  }
+
+  #btn-save-csv,
+  #btn-import-csv {
+    border-color: rgba(52, 211, 153, 0.48);
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.24), rgba(20, 184, 166, 0.2));
+    color: #a7f3d0;
+    font-weight: 700;
+  }
+
+  #btn-save-csv:hover,
+  #btn-import-csv:hover {
+    background: linear-gradient(135deg, #059669, #0d9488);
+    border-color: transparent;
+    color: #ffffff;
+    box-shadow: 0 3px 12px rgba(16, 185, 129, 0.32);
+  }
+
   .btn-danger {
     border: 1px solid var(--red-border);
     background: var(--red-soft);
@@ -1744,7 +1774,7 @@ function renderSampleBanner() {
   if (state.isSample && !state.bannerDismissed) {
     slot.innerHTML = `
       <div class="sample-banner">
-        <span>Viewing sample binder &amp; pack log &mdash; log your own cards or packs above to start tracking.</span>
+        <span>Viewing sample binder &amp; pack log &mdash; click Reset to start tracking your own.</span>
         <button type="button" class="dismiss-btn" id="dismiss-banner">Dismiss</button>
       </div>
     `;
