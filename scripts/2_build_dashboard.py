@@ -1097,8 +1097,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         <button type="button" class="btn-toggle" id="toggle-add-pack">+ Packs &amp; Boxes Bought</button>
       </div>
       <div class="toolbar-actions">
-        <button type="button" class="btn-secondary" id="btn-save-csv">Save &amp; Export CSV</button>
-        <button type="button" class="btn-secondary" id="btn-import-csv">Import CSV</button>
+        <button type="button" class="btn-secondary" id="btn-load-sample" title="Load the 30th Celebration sample template">Sample</button>
+        <button type="button" class="btn-secondary" id="btn-save-csv">Save &amp; Export</button>
+        <button type="button" class="btn-secondary" id="btn-import-csv">Import</button>
         <input type="file" id="import-csv-file" accept=".csv,text/csv" style="display:none" />
         <button type="button" class="btn-secondary" id="btn-undo" disabled>Undo</button>
         <button type="button" class="btn-danger" id="btn-reset-all">Reset</button>
@@ -2654,8 +2655,21 @@ function setupControls() {
 
     const btn = e.currentTarget;
     const origLabel = btn.textContent;
-    btn.textContent = "Saved CSV!";
+    btn.textContent = "Saved!";
     setTimeout(() => { btn.textContent = origLabel; }, 1400);
+  });
+
+  document.getElementById("btn-load-sample").addEventListener("click", () => {
+    pushUndoSnapshot();
+    const sample = buildSampleData();
+    state.binder = sample.binder;
+    state.packLogs = sample.packLogs;
+    state.soldLogs = [];
+    state.isSample = true;
+    state.bannerDismissed = false;
+    localStorage.removeItem(SAMPLE_BANNER_KEY);
+    saveState();
+    renderAll();
   });
 
   const importCsvInput = document.getElementById("import-csv-file");
