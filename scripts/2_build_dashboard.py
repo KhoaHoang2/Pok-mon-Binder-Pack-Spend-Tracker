@@ -1,4 +1,4 @@
-"""Build a self-contained US Pokemon Collection P&L & Best Exit HTML Dashboard."""
+"""Build a self-contained Pokemon Card Portfolio Tracker HTML Dashboard."""
 
 import argparse
 import json
@@ -36,7 +36,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Pok&eacute;mon Binder &amp; Pack Spend Tracker</title>
+<title>Pok&eacute;mon Card Portfolio Tracker</title>
 <style>
   :root {
     color-scheme: dark;
@@ -1086,7 +1086,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           </svg>
           US Collector Edition
         </div>
-        <h1>Pok&eacute;mon Binder &amp; Pack Spend Tracker</h1>
+        <h1>Pok&eacute;mon Card Portfolio Tracker</h1>
         <p class="header-sub">Keep tabs on your pulls, card purchases, and sales, and compare your real payout options using daily US market prices.</p>
       </div>
       <div class="meta-pills">
@@ -2870,7 +2870,7 @@ def build_dashboard() -> Path:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Build the self-contained US Pokemon Collection P&L & Best Exit Dashboard."
+        description="Build the self-contained Pokemon Card Portfolio Tracker Dashboard."
     )
     parser.add_argument(
         "--no-open",

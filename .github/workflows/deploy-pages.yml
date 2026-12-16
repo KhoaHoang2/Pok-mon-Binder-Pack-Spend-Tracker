@@ -1,4 +1,4 @@
-name: Deploy Pokemon Binder Tracker to GitHub Pages
+name: Deploy Pokémon Card Portfolio Tracker to GitHub Pages
 
 on:
   push:

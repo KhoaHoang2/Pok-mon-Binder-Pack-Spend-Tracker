@@ -1,4 +1,6 @@
-# Pokemon Collection P&L & Best Exit Planner (US Market)
+# Pokémon Card Portfolio Tracker
+
+Live Web App: <https://khoahoang2.github.io/Pokemon-Card-Portfolio-Tracker/>
 
 A 100% real-data US Pokemon TCG collection valuation, lifetime profit-and-loss tracker, and exit optimizer powered by **TCGplayer pricing via TCGCSV** (updated once daily). Compare what you actually keep from **TCGplayer**, **eBay**, and **Instant Vendor Cashout** after real 2026 fees and shipping—while protecting yourself from buyout **Supply Squeezes** and tracking **Packs & Boxes Bought**.
 
